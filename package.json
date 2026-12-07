@@ -1,0 +1,14 @@
+{
+  "name": "practical-chances",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "packageManager": "pnpm@11.24.0",
+  "scripts": {
+    "dev": "pnpm --filter @practical-chances/web dev",
+    "build": "pnpm --filter @practical-chances/web build",
+    "assets": "node tools/assets/fetch-assets.mjs",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck"
+  }
+}

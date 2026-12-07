@@ -1,0 +1,135 @@
+import { useEffect, useState } from 'react';
+import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, FlipVertical2, PencilRuler, Settings, Activity, FileInput } from 'lucide-react';
+import { AnalysisBoard } from '@/components/AnalysisBoard.tsx';
+import { EngineLines, EvalBar } from '@/components/EngineLines.tsx';
+import { MoveTree } from '@/components/MoveTree.tsx';
+import { MaiaPanel } from '@/components/MaiaPanel.tsx';
+import { TrapPanel } from '@/components/TrapPanel.tsx';
+import { DownloadBanner } from '@/components/DownloadBanner.tsx';
+import { ImportExportDialog } from '@/components/ImportExportDialog.tsx';
+import { PositionEditor } from '@/components/PositionEditor.tsx';
+import { SettingsDialog } from '@/components/SettingsDialog.tsx';
+import { DevPanel } from '@/components/DevPanel.tsx';
+import { Button } from '@/components/ui/button.tsx';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx';
+import { controller } from '@/engine/controller.ts';
+import { useAnalysis } from '@/state/analysis.ts';
+import { useT } from '@/i18n/index.ts';
+import { LanguageSelect } from '@/components/LanguageSelect.tsx';
+
+type DialogName = 'import' | 'editor' | 'settings' | 'dev' | null;
+
+export function App() {
+  const [dialog, setDialog] = useState<DialogName>(null);
+  const nav = useAnalysis();
+  const t = useT();
+
+  useEffect(() => {
+    void controller.boot();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('input, textarea, select, [contenteditable="true"]')) return;
+      // By physical key: on layouts where ` is a dead key (US International, Portuguese) e.key is 'Dead'.
+      if (e.code === 'Backquote' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        setDialog((d) => (d === 'dev' ? null : 'dev'));
+        return;
+      }
+      if (dialog || e.metaKey || e.ctrlKey || e.altKey) return;
+      const s = useAnalysis.getState();
+      const actions: Record<string, () => void> = {
+        ArrowLeft: s.prev,
+        ArrowRight: s.next,
+        ArrowUp: s.first,
+        Home: s.first,
+        ArrowDown: s.last,
+        End: s.last,
+        f: s.flip,
+      };
+      const action = actions[e.key];
+      if (action) {
+        e.preventDefault();
+        action();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [dialog]);
+
+  return (
+    <div className="mx-auto flex min-h-full max-w-[1400px] flex-col gap-3 p-3">
+      <header className="flex items-center gap-2">
+        <h1 className="text-lg font-semibold tracking-tight">
+          Practical Chances <span className="text-muted-foreground">Lab</span>
+        </h1>
+        <div className="ml-auto flex items-center gap-1">
+          <LanguageSelect />
+          <Button size="sm" variant="ghost" onClick={() => setDialog('import')} title={t.app.importExportTitle}>
+            <FileInput /> FEN / PGN
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setDialog('editor')} title={t.app.editorTitle}>
+            <PencilRuler /> {t.app.editor}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setDialog('dev')} title={t.app.metricsTitle}>
+            <Activity /> {t.app.metrics}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setDialog('settings')} title={t.app.settings}>
+            <Settings />
+          </Button>
+        </div>
+      </header>
+      <DownloadBanner />
+      <main className="grid flex-1 gap-4 lg:grid-cols-[minmax(320px,640px)_minmax(360px,1fr)]">
+        <section className="flex flex-col gap-2">
+          <div className="flex gap-1.5">
+            <EvalBar />
+            <AnalysisBoard />
+          </div>
+          <div className="flex items-center justify-center gap-1">
+            <Button size="icon" variant="ghost" onClick={nav.first} title={t.app.firstMove}>
+              <ChevronFirst />
+            </Button>
+            <Button size="icon" variant="ghost" onClick={nav.prev} title={t.app.previousMove}>
+              <ChevronLeft />
+            </Button>
+            <Button size="icon" variant="ghost" onClick={nav.next} title={t.app.nextMove}>
+              <ChevronRight />
+            </Button>
+            <Button size="icon" variant="ghost" onClick={nav.last} title={t.app.lastMove}>
+              <ChevronLast />
+            </Button>
+            <Button size="icon" variant="ghost" onClick={nav.flip} title={t.app.flipBoard}>
+              <FlipVertical2 />
+            </Button>
+          </div>
+        </section>
+        <section className="flex min-w-0 flex-col gap-3">
+          <EngineLines />
+          {/* Moves and Maia share a fixed-height box; the trap panel is always visible below. */}
+          <Tabs defaultValue="moves" className="gap-0 overflow-hidden rounded-md border bg-card">
+            <TabsList className="m-1">
+              <TabsTrigger value="moves">{t.app.movesTab}</TabsTrigger>
+              <TabsTrigger value="maia">{t.app.maiaTab}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="moves" className="h-44 overflow-hidden border-t">
+              <MoveTree />
+            </TabsContent>
+            <TabsContent value="maia" className="h-44 overflow-y-auto border-t">
+              <MaiaPanel />
+            </TabsContent>
+          </Tabs>
+          <TrapPanel />
+        </section>
+      </main>
+      <footer className="text-center text-xs text-muted-foreground">
+        Stockfish (GPL-3.0) · {t.app.footerCredits} · Chessground (GPL-3.0) · {t.app.footerDev}
+      </footer>
+      <ImportExportDialog open={dialog === 'import'} onOpenChange={(v) => setDialog(v ? 'import' : null)} />
+      <PositionEditor open={dialog === 'editor'} onOpenChange={(v) => setDialog(v ? 'editor' : null)} />
+      <SettingsDialog open={dialog === 'settings'} onOpenChange={(v) => setDialog(v ? 'settings' : null)} />
+      <DevPanel open={dialog === 'dev'} onOpenChange={(v) => setDialog(v ? 'dev' : null)} />
+    </div>
+  );
+}

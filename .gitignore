@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.vite/
+# Heavy engine assets are downloaded by `pnpm assets`, never committed.
+apps/web/public/assets/
+apps/web/public/ort/
+.cache/

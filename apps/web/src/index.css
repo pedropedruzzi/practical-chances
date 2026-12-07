@@ -1,0 +1,167 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@lichess-org/chessground/assets/chessground.base.css";
+@import "@lichess-org/chessground/assets/chessground.brown.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* shadcn/ui theme (neutral), dark by default like the Lichess analysis board. */
+:root {
+  --radius: 0.5rem;
+  --background: oklch(0.205 0 0);
+  --foreground: oklch(0.93 0 0);
+  --card: oklch(0.235 0 0);
+  --card-foreground: oklch(0.93 0 0);
+  --popover: oklch(0.235 0 0);
+  --popover-foreground: oklch(0.93 0 0);
+  --primary: oklch(0.72 0.13 235);
+  --primary-foreground: oklch(0.16 0 0);
+  --secondary: oklch(0.3 0 0);
+  --secondary-foreground: oklch(0.93 0 0);
+  --muted: oklch(0.28 0 0);
+  --muted-foreground: oklch(0.68 0 0);
+  --accent: oklch(0.32 0 0);
+  --accent-foreground: oklch(0.95 0 0);
+  --destructive: oklch(0.65 0.2 25);
+  --border: oklch(1 0 0 / 11%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.6 0.1 235);
+  --trap: oklch(0.78 0.16 75);
+  --safe: oklch(0.72 0.15 150);
+  --error: oklch(0.66 0.2 25);
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-trap: var(--trap);
+  --color-safe: var(--safe);
+  --color-error: var(--error);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "tnum";
+  }
+}
+
+/* Staunty piece set (sadsnake1, CC BY-NC-SA 4.0), as on Lichess. */
+.cg-wrap piece.king.white {
+  background-image: url('/piece/staunty/wK.svg');
+}
+.cg-wrap piece.queen.white {
+  background-image: url('/piece/staunty/wQ.svg');
+}
+.cg-wrap piece.rook.white {
+  background-image: url('/piece/staunty/wR.svg');
+}
+.cg-wrap piece.bishop.white {
+  background-image: url('/piece/staunty/wB.svg');
+}
+.cg-wrap piece.knight.white {
+  background-image: url('/piece/staunty/wN.svg');
+}
+.cg-wrap piece.pawn.white {
+  background-image: url('/piece/staunty/wP.svg');
+}
+.cg-wrap piece.king.black {
+  background-image: url('/piece/staunty/bK.svg');
+}
+.cg-wrap piece.queen.black {
+  background-image: url('/piece/staunty/bQ.svg');
+}
+.cg-wrap piece.rook.black {
+  background-image: url('/piece/staunty/bR.svg');
+}
+.cg-wrap piece.bishop.black {
+  background-image: url('/piece/staunty/bB.svg');
+}
+.cg-wrap piece.knight.black {
+  background-image: url('/piece/staunty/bN.svg');
+}
+.cg-wrap piece.pawn.black {
+  background-image: url('/piece/staunty/bP.svg');
+}
+
+/* Chessground sizing: the board fills its square container. */
+.cg-wrap {
+  width: 100%;
+  height: 100%;
+  container-type: inline-size;
+}
+cg-board {
+  border-radius: 4px;
+}
+
+/* Coordinates as on Lichess: files in lowercase at the bottom-left of the first
+   rank, ranks at the top-right of the last file. Colors give more contrast
+   than Chessground's defaults, especially on light squares. */
+.cg-wrap coords {
+  opacity: 1;
+  font-size: clamp(9px, 1.5cqw, 13px);
+  font-weight: 700;
+  line-height: 1;
+}
+.cg-wrap coords.ranks,
+.cg-wrap coords.ranks.left {
+  left: auto;
+  right: 0;
+  top: 0;
+  width: 12.5%;
+  height: 100%;
+  align-items: stretch;
+  text-align: right;
+}
+.cg-wrap coords.ranks coord {
+  transform: none;
+  padding: 3% 4% 0 0;
+}
+.cg-wrap coords.files {
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: auto;
+  text-transform: none;
+  text-align: left;
+}
+.cg-wrap coords.files coord {
+  flex: 1 1 0;
+  padding: 0 0 3px 0.45%;
+}
+/* Chessground marks each label with the color of the square it sits on. */
+.cg-wrap.cg-wrap coords coord.coord-light {
+  color: #7a5232;
+}
+.cg-wrap.cg-wrap coords coord.coord-dark {
+  color: #fff8ec;
+  text-shadow: 0 0 2px rgb(0 0 0 / 45%);
+}
