@@ -33,6 +33,8 @@ export const ptBR: Messages = {
     flipBoard: 'Girar tabuleiro (f)',
     movesTab: 'Lances',
     maiaTab: 'Maia',
+    trapsTab: 'Armadilhas',
+    coachTab: 'Coach IA',
     footerCredits: 'Maia-3 por CSSLab',
     footerDev: 'tecle ` para as métricas de desenvolvimento',
   },
@@ -223,6 +225,19 @@ export const ptBR: Messages = {
     startingPosition: 'Posição inicial',
     clearBoard: 'Limpar tabuleiro',
     analyze: 'Analisar esta posição',
+  },
+  coach: {
+    analyze: 'Analisar com o coach',
+    defaultQuestion: 'Último lance e ideias para quem joga',
+    placeholder: 'Ou faça uma pergunta sobre esta posição (Enter envia, Shift+Enter quebra a linha)',
+    send: 'Enviar pergunta',
+    reset: 'Nova conversa',
+    resetTitle: 'Esquecer a conversa desta posição',
+    newSession: 'Conversa nova nesta posição',
+    followUp: 'Continuação nesta posição',
+    carried: (n) => `leva ${n} ${n === 1 ? 'troca' : 'trocas'} de posições anteriores`,
+    thinking: (s) => `O coach está analisando… ${s} s`,
+    failed: (e) => `O coach falhou: ${e}`,
   },
   download: {
     notIsolated: (a, b, c) =>

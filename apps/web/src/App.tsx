@@ -5,6 +5,7 @@ import { EngineLines, EvalBar } from '@/components/EngineLines.tsx';
 import { MoveTree } from '@/components/MoveTree.tsx';
 import { MaiaPanel } from '@/components/MaiaPanel.tsx';
 import { TrapPanel } from '@/components/TrapPanel.tsx';
+import { CoachPanel } from '@/components/CoachPanel.tsx';
 import { DownloadBanner } from '@/components/DownloadBanner.tsx';
 import { ImportExportDialog } from '@/components/ImportExportDialog.tsx';
 import { PositionEditor } from '@/components/PositionEditor.tsx';
@@ -107,7 +108,7 @@ export function App() {
         </section>
         <section className="flex min-w-0 flex-col gap-3">
           <EngineLines />
-          {/* Moves and Maia share a fixed-height box; the trap panel is always visible below. */}
+          {/* Moves and Maia share a fixed-height box; traps and the AI coach share the tabs below. */}
           <Tabs defaultValue="moves" className="gap-0 overflow-hidden rounded-md border bg-card">
             <TabsList className="m-1">
               <TabsTrigger value="moves">{t.app.movesTab}</TabsTrigger>
@@ -120,7 +121,18 @@ export function App() {
               <MaiaPanel />
             </TabsContent>
           </Tabs>
-          <TrapPanel />
+          <Tabs defaultValue="traps" className="gap-2">
+            <TabsList>
+              <TabsTrigger value="traps">{t.app.trapsTab}</TabsTrigger>
+              <TabsTrigger value="coach">{t.app.coachTab}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="traps">
+              <TrapPanel />
+            </TabsContent>
+            <TabsContent value="coach">
+              <CoachPanel />
+            </TabsContent>
+          </Tabs>
         </section>
       </main>
       <footer className="text-center text-xs text-muted-foreground">

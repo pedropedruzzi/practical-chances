@@ -27,6 +27,8 @@ export const en = {
     flipBoard: 'Flip board (f)',
     movesTab: 'Moves',
     maiaTab: 'Maia',
+    trapsTab: 'Traps',
+    coachTab: 'AI coach',
     footerCredits: 'Maia-3 by CSSLab',
     footerDev: 'press ` for developer metrics',
   },
@@ -216,6 +218,19 @@ export const en = {
     startingPosition: 'Starting position',
     clearBoard: 'Clear board',
     analyze: 'Analyze this position',
+  },
+  coach: {
+    analyze: 'Analyze with the coach',
+    defaultQuestion: 'Last move and ideas for the side to move',
+    placeholder: 'Or ask a question about this position (Enter sends, Shift+Enter breaks the line)',
+    send: 'Send question',
+    reset: 'New conversation',
+    resetTitle: 'Forget the conversation of this position',
+    newSession: 'New conversation in this position',
+    followUp: 'Follow-up in this position',
+    carried: (n: number) => `carries ${n} ${n === 1 ? 'exchange' : 'exchanges'} from earlier positions`,
+    thinking: (s: number) => `The coach is analyzing… ${s} s`,
+    failed: (e: string) => `The coach failed: ${e}`,
   },
   download: {
     notIsolated: (a: ReactNode, b: ReactNode, c: ReactNode) =>

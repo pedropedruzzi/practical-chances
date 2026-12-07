@@ -2,6 +2,7 @@ import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { coachPlugin } from './coach/plugin.ts';
 
 // Stockfish multithreading needs SharedArrayBuffer, which browsers only expose
 // to cross-origin isolated pages.
@@ -11,7 +12,7 @@ const isolation = {
 };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), coachPlugin({ repoRoot: path.resolve(import.meta.dirname, '../..') })],
   resolve: {
     alias: { '@': path.resolve(import.meta.dirname, 'src') },
   },
