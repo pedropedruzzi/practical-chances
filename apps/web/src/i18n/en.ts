@@ -220,6 +220,19 @@ export const en = {
     analyze: 'Analyze this position',
   },
   coach: {
+    stop: 'Stop',
+    stopped: 'Stopped before the answer.',
+    starting: 'Starting the coach…',
+    activityThinking: 'Thinking…',
+    activityWriting: 'Writing…',
+    tools: {
+      analyze: 'Running Stockfish…',
+      board: 'Checking the board…',
+      opening_explorer: 'Looking up the opening…',
+      load_game: 'Loading the game…',
+    } as Record<string, string>,
+    toolOther: (name: string) => `Using ${name}…`,
+    toolCount: (n: number) => `${n} ${n === 1 ? 'tool call' : 'tool calls'}`,
     analyze: 'Analyze with the coach',
     defaultQuestion: 'Last move and ideas for the side to move',
     placeholder: 'Or ask a question about this position (Enter sends, Shift+Enter breaks the line)',
@@ -229,7 +242,6 @@ export const en = {
     newSession: 'New conversation in this position',
     followUp: 'Follow-up in this position',
     carried: (n: number) => `carries ${n} ${n === 1 ? 'exchange' : 'exchanges'} from earlier positions`,
-    thinking: (s: number) => `The coach is analyzing… ${s} s`,
     failed: (e: string) => `The coach failed: ${e}`,
   },
   download: {

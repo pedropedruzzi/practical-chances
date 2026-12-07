@@ -30,6 +30,16 @@ export interface CoachRequest {
   history?: CoachCarryItem[];
 }
 
-export type CoachResponse =
-  | { ok: true; answer: string; sessionId: string; costUsd?: number; durationMs?: number; turns?: number }
-  | { ok: false; error: string; sessionId?: string };
+/**
+ * The endpoint answers with NDJSON: one event per line while the model works,
+ * ending with `done` or `error`.
+ */
+export type CoachEvent =
+  /** The model started thinking. */
+  | { type: 'thinking' }
+  /** The model called a tool (name without the `mcp__chess__` prefix). */
+  | { type: 'tool'; name: string }
+  /** Text as it is written. Text written before a tool call is not part of the answer. */
+  | { type: 'text'; delta: string }
+  | { type: 'done'; answer: string; sessionId: string; costUsd?: number; durationMs?: number; turns?: number }
+  | { type: 'error'; error: string; sessionId?: string };

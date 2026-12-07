@@ -227,6 +227,19 @@ export const ptBR: Messages = {
     analyze: 'Analisar esta posição',
   },
   coach: {
+    stop: 'Parar',
+    stopped: 'Parado antes da resposta.',
+    starting: 'Iniciando o coach…',
+    activityThinking: 'Pensando…',
+    activityWriting: 'Escrevendo…',
+    tools: {
+      analyze: 'Consultando o Stockfish…',
+      board: 'Verificando o tabuleiro…',
+      opening_explorer: 'Consultando a teoria de aberturas…',
+      load_game: 'Carregando a partida…',
+    },
+    toolOther: (name) => `Usando ${name}…`,
+    toolCount: (n) => `${n} ${n === 1 ? 'consulta' : 'consultas'}`,
     analyze: 'Analisar com o coach',
     defaultQuestion: 'Último lance e ideias para quem joga',
     placeholder: 'Ou faça uma pergunta sobre esta posição (Enter envia, Shift+Enter quebra a linha)',
@@ -236,7 +249,6 @@ export const ptBR: Messages = {
     newSession: 'Conversa nova nesta posição',
     followUp: 'Continuação nesta posição',
     carried: (n) => `leva ${n} ${n === 1 ? 'troca' : 'trocas'} de posições anteriores`,
-    thinking: (s) => `O coach está analisando… ${s} s`,
     failed: (e) => `O coach falhou: ${e}`,
   },
   download: {

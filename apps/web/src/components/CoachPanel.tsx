@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
 import Markdown, { type Components } from 'react-markdown';
-import { Loader2, RotateCcw, Send, Sparkles } from 'lucide-react';
+import { Loader2, RotateCcw, Send, Sparkles, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button.tsx';
 import { useAnalysis } from '@/state/analysis.ts';
-import { threadKey, useCoach, type CoachExchange } from '@/state/coach.ts';
-import { useT } from '@/i18n/index.ts';
+import { threadKey, useCoach, type CoachActivity, type CoachExchange } from '@/state/coach.ts';
+import { useT, type Messages } from '@/i18n/index.ts';
 
 /** AI coach (local proof of concept): asks `claude -p` with the chess MCP about the current position. */
 export function CoachPanel() {
   const t = useT();
   const key = useAnalysis((s) => threadKey(s.root.fen, s.path));
   const thread = useCoach((s) => s.threads[key]);
-  const { ask, reset } = useCoach.getState();
+  const { ask, stop, reset } = useCoach.getState();
   const [question, setQuestion] = useState('');
   const pending = thread?.exchanges.some((e) => e.status === 'pending') ?? false;
 
@@ -24,9 +24,15 @@ export function CoachPanel() {
   return (
     <div className="space-y-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={() => ask()} disabled={pending}>
-          <Sparkles /> {t.coach.analyze}
-        </Button>
+        {pending ? (
+          <Button size="sm" variant="outline" onClick={stop}>
+            <Square /> {t.coach.stop}
+          </Button>
+        ) : (
+          <Button size="sm" onClick={() => ask()}>
+            <Sparkles /> {t.coach.analyze}
+          </Button>
+        )}
         {thread && (
           <Button size="sm" variant="ghost" onClick={reset} disabled={pending} title={t.coach.resetTitle}>
             <RotateCcw /> {t.coach.reset}
@@ -78,8 +84,14 @@ function Exchange({ e }: { e: CoachExchange }) {
     <div className="rounded-md border bg-card">
       <div className="border-b px-3 py-2 text-xs font-medium text-muted-foreground">{e.question ?? t.coach.defaultQuestion}</div>
       <div className="px-3 py-2">
-        {e.status === 'pending' && <Pending since={e.startedAt} />}
+        {e.status === 'pending' && (
+          <>
+            {e.draft && <Markdown components={MD}>{e.draft}</Markdown>}
+            <Pending e={e} />
+          </>
+        )}
         {e.status === 'error' && <div className="text-error">{t.coach.failed(e.error ?? '')}</div>}
+        {e.status === 'stopped' && <div className="text-muted-foreground">{t.coach.stopped}</div>}
         {e.status === 'done' && (
           <>
             <Markdown components={MD}>{e.answer}</Markdown>
@@ -94,18 +106,27 @@ function Exchange({ e }: { e: CoachExchange }) {
   );
 }
 
-function Pending({ since }: { since: number }) {
+function Pending({ e }: { e: CoachExchange }) {
   const t = useT();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
+  const parts = [activityLabel(t, e.activity), e.tools ? t.coach.toolCount(e.tools) : '', `${Math.max(0, Math.round((now - e.startedAt) / 1000))} s`];
   return (
-    <div className="flex items-center gap-2 text-muted-foreground">
-      <Loader2 className="size-4 animate-spin" /> {t.coach.thinking(Math.round((now - since) / 1000))}
+    <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+      <Loader2 className="size-3.5 animate-spin" /> {parts.filter(Boolean).join(' · ')}
     </div>
   );
+}
+
+function activityLabel(t: Messages, a: CoachActivity | undefined): string {
+  if (!a) return t.coach.starting;
+  if (a.kind === 'thinking') return t.coach.activityThinking;
+  if (a.kind === 'writing') return t.coach.activityWriting;
+  const tools = t.coach.tools as Record<string, string>;
+  return tools[a.name] ?? t.coach.toolOther(a.name);
 }
 
 const MD: Components = {

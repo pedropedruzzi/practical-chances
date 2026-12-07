@@ -9,7 +9,7 @@ Um coach de xadrez dentro do Lab: na posição do tabuleiro, o botão **Analisar
 ```
 CoachPanel ──POST /api/coach──▶ plugin do Vite ──spawn──▶ claude -p ──stdio──▶ chess-analysis-mcp ──▶ Stockfish
    ▲                                  │
-   └──── { answer, sessionId } ◀──────┘   (--output-format json: só o texto final)
+   └──── NDJSON: thinking / tool / text… / done ◀──┘   (--output-format stream-json)
 ```
 
 - **Front**: `CoachPanel` (aba *Coach IA*, ao lado de *Armadilhas*) e o store `state/coach.ts`.
@@ -39,7 +39,32 @@ Para julgar o último lance, o modelo precisa da posição **antes** dele, não 
 
 Por que não uma sessão única para a partida toda: os resultados de Stockfish de posições antigas incham o contexto, aumentam o custo e fazem o modelo se ancorar em análise velha. Por que não uma sessão nova sem histórico: perde-se a continuidade ("a ruptura d5 que vimos").
 
-As conversas vivem só na memória da página (somem no reload, como a árvore de lances). **Nova conversa** esquece a conversa da posição atual.
+As conversas são salvas com o resto do estado da UI (ver "Persistência" abaixo). **Nova conversa** esquece a conversa da posição atual.
+
+## Streaming
+
+O `claude` roda com `--output-format stream-json --verbose --include-partial-messages`, e o endpoint repassa ao navegador, em NDJSON (um evento JSON por linha), só o que a UI usa:
+
+- `thinking`: o modelo começou a pensar;
+- `tool`: chamou uma ferramenta (só o nome, ex. `analyze`); a UI mostra "Consultando o Stockfish…" e a contagem de consultas;
+- `text`: trecho de texto à medida que é escrito; a UI mostra o rascunho em markdown. Texto escrito antes de uma chamada de ferramenta é preâmbulo, não resposta, e é descartado quando a ferramenta é chamada;
+- `done` (resposta final, sessão, custo, duração) ou `error`.
+
+O conteúdo das chamadas de ferramenta nunca sai do servidor.
+
+**Parar**: o botão aborta o `fetch`; o servidor percebe a conexão fechada e mata o processo `claude` (SIGTERM). O mesmo vale para reload ou fechamento da página. A troca fica como "Parado antes da resposta" e, se era a primeira da posição, a próxima pergunta abre uma sessão nova.
+
+## Persistência do estado da UI
+
+`src/state/persist.ts` é o mecanismo comum: cada store do zustand entra com o middleware `persist` e `persistOptions(nome, { partialize, merge?, version? })`, e é salvo no `localStorage` em `practical-chances:ui:<nome>`.
+
+- **O que é salvo**: a árvore de lances com variantes, a posição atual, a orientação e os cabeçalhos do PGN (`analysis`); as abas abertas (`layout`); as conversas do coach (`coach`). O idioma e as configurações/parâmetros já eram salvos antes, com chaves próprias, e continuam assim.
+- **Escritas agrupadas**: navegar pela lista de lances muda o estado a cada tecla; a serialização acontece no máximo a cada 400 ms, e o que estiver pendente é gravado quando a página é escondida ou fechada.
+- **Leitura síncrona**: os stores já começam com o estado salvo, antes do primeiro render e do boot dos motores.
+- **Restauração**: um caminho que não existe mais na árvore é cortado; uma resposta do coach que estava em andamento no reload volta como "Parado".
+- **Mudança de formato**: suba `version` nas opções do store; o estado salvo com outra versão é descartado (ou convertido por `migrate`).
+- Erros de cota ou de leitura só geram um aviso no console: o app continua sem aquele estado.
+- Várias abas do Lab abertas ao mesmo tempo: a última que gravar vence.
 
 ## Riscos e como foram tratados
 
@@ -49,7 +74,7 @@ As conversas vivem só na memória da página (somem no reload, como a árvore d
 | `claude -p` com acesso amplo | `--tools ""` (nenhuma ferramenta built-in), `--strict-mcp-config --mcp-config .coach/mcp.json` (só o MCP de xadrez), `--allowedTools mcp__chess`, `--permission-mode dontAsk`, `--disable-slash-commands`, `--setting-sources project`. |
 | Contexto alheio ao coach | `--system-prompt` substitui o prompt de Claude Code. `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` e `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` impedem que CLAUDE.md e memória (deste repo ou do usuário) entrem na sessão. |
 | MCP indisponível | O system prompt manda parar e dizer, em uma ou duas frases, que as ferramentas não estão disponíveis, sem procurar alternativas nem analisar "de cabeça". |
-| Latência (15–60 s) | Spinner com segundos decorridos; botões desabilitados enquanto a posição espera resposta; timeout no servidor. |
+| Latência (15–60 s) | Streaming: atividade atual ("Consultando o Stockfish…"), número de consultas, segundos decorridos e o texto aparecendo; botão **Parar**; timeout no servidor. |
 | Dois `--resume` simultâneos | O servidor recusa (409) um pedido para uma sessão que ainda está respondendo. |
 | Custo | `--max-budget-usd` por chamada; custo e duração aparecem embaixo de cada resposta. |
 
@@ -68,19 +93,18 @@ Variáveis de ambiente lidas pelo dev server (todas opcionais):
 | `COACH_CLAUDE_CONFIG_DIR` | `~/.claude-pessoal` | `CLAUDE_CONFIG_DIR` do processo, ou seja, a conta usada. O padrão equivale ao alias `claude-pessoal`, que não pode ser chamado diretamente porque é um alias do shell. |
 | `COACH_MOCK` | — | `1` devolve o prompt montado em vez de chamar o `claude` (para mexer na UI sem custo). |
 
-`.coach/` (no `.gitignore`) é o diretório de trabalho dos processos `claude`: guarda o `mcp.json` gerado e um log JSON por chamada em `.coach/logs/` (pedido, argumentos, prompt, stdout e stderr). As sessões em si o Claude guarda no diretório de projetos dele, sob o caminho de `.coach/`; os logs completos com as chamadas de ferramenta ficam lá.
+`.coach/` (no `.gitignore`) é o diretório de trabalho dos processos `claude`: guarda o `mcp.json` gerado e um log JSON por chamada em `.coach/logs/` (argumentos, prompt, stderr, motivo de parada e a transcrição do stream sem os deltas parciais, ou seja, com as chamadas e os resultados das ferramentas). As sessões em si o Claude guarda no diretório de projetos dele, sob o caminho de `.coach/`; os logs completos com as chamadas de ferramenta ficam lá.
 
 ## Próximos passos possíveis
 
-- Streaming (`--output-format stream-json`) para mostrar progresso ("consultando a engine…") e o texto chegando.
 - Lances clicáveis na resposta, mostrando a linha no tabuleiro (o preview por hover já existe).
-- Persistir as conversas junto com a árvore de lances.
 
 ## Arquivos
 
-- `apps/web/coach/plugin.ts`: endpoint, montagem do prompt, chamada ao `claude`.
+- `apps/web/coach/plugin.ts`: endpoint, montagem do prompt, chamada ao `claude` e repasse do stream.
 - `apps/web/coach/system-prompt.md`: persona e regras do coach.
 - `apps/web/src/lib/coach-protocol.ts`: tipos do pedido e da resposta.
-- `apps/web/src/state/coach.ts`: conversas por posição e histórico levado adiante.
+- `apps/web/src/state/coach.ts`: conversas por posição, histórico levado adiante, leitura do stream.
+- `apps/web/src/state/persist.ts`: persistência do estado da UI (usada também por `analysis.ts` e `ui.ts`).
 - `apps/web/src/components/CoachPanel.tsx`: a aba.
 - Pontos de integração: `vite.config.ts` (registra o plugin), `App.tsx` (abas Armadilhas / Coach IA), i18n (`coach.*`, `app.trapsTab`, `app.coachTab`), dependência `react-markdown`.

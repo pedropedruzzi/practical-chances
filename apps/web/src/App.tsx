@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx';
 import { controller } from '@/engine/controller.ts';
 import { useAnalysis } from '@/state/analysis.ts';
+import { useUi } from '@/state/ui.ts';
 import { useT } from '@/i18n/index.ts';
 import { LanguageSelect } from '@/components/LanguageSelect.tsx';
 
@@ -23,6 +24,7 @@ type DialogName = 'import' | 'editor' | 'settings' | 'dev' | null;
 export function App() {
   const [dialog, setDialog] = useState<DialogName>(null);
   const nav = useAnalysis();
+  const ui = useUi();
   const t = useT();
 
   useEffect(() => {
@@ -109,7 +111,7 @@ export function App() {
         <section className="flex min-w-0 flex-col gap-3">
           <EngineLines />
           {/* Moves and Maia share a fixed-height box; traps and the AI coach share the tabs below. */}
-          <Tabs defaultValue="moves" className="gap-0 overflow-hidden rounded-md border bg-card">
+          <Tabs value={ui.sideTab} onValueChange={ui.setSideTab} className="gap-0 overflow-hidden rounded-md border bg-card">
             <TabsList className="m-1">
               <TabsTrigger value="moves">{t.app.movesTab}</TabsTrigger>
               <TabsTrigger value="maia">{t.app.maiaTab}</TabsTrigger>
@@ -121,7 +123,7 @@ export function App() {
               <MaiaPanel />
             </TabsContent>
           </Tabs>
-          <Tabs defaultValue="traps" className="gap-2">
+          <Tabs value={ui.bottomTab} onValueChange={ui.setBottomTab} className="gap-2">
             <TabsList>
               <TabsTrigger value="traps">{t.app.trapsTab}</TabsTrigger>
               <TabsTrigger value="coach">{t.app.coachTab}</TabsTrigger>

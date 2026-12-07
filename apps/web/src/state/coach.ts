@@ -2,21 +2,33 @@
  * AI coach conversations, one per position (base FEN + path). The first question
  * in a position starts a new claude session that carries the questions and answers
  * of the earlier positions on the same line (never the tool calls); follow-ups in
- * the same position resume that session. See docs/coach.md.
+ * the same position resume that session. Answers stream in as they are written,
+ * and the conversations are saved with the rest of the UI state. See docs/coach.md.
  */
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 import * as tree from '@/lib/tree.ts';
 import type { Path, TreeNode } from '@/lib/tree.ts';
-import type { CoachCarryItem, CoachRequest, CoachResponse } from '@/lib/coach-protocol.ts';
+import type { CoachCarryItem, CoachEvent, CoachRequest } from '@/lib/coach-protocol.ts';
 import { useAnalysis } from '@/state/analysis.ts';
+import { persistOptions } from '@/state/persist.ts';
 import { useLocale } from '@/i18n/index.ts';
+
+/** What the model is doing while it answers. */
+export type CoachActivity = { kind: 'thinking' } | { kind: 'tool'; name: string } | { kind: 'writing' };
 
 export interface CoachExchange {
   id: string;
   /** Undefined for the default request. */
   question?: string;
-  status: 'pending' | 'done' | 'error';
+  /** `stopped`: by the user, or by a reload while answering. */
+  status: 'pending' | 'done' | 'error' | 'stopped';
   startedAt: number;
+  /** While pending: the text being written since the last tool call. */
+  draft?: string;
+  activity?: CoachActivity;
+  /** Tool calls so far. */
+  tools?: number;
   answer?: string;
   error?: string;
   costUsd?: number;
@@ -36,6 +48,8 @@ export interface CoachThread {
 interface CoachState {
   threads: Record<string, CoachThread>;
   ask(question?: string): void;
+  /** Stops the answer being written in the current position. */
+  stop(): void;
   /** Forgets the conversation of the current position. */
   reset(): void;
 }
@@ -44,6 +58,17 @@ interface CoachState {
 const HISTORY_CHARS = 24_000;
 
 const LANGUAGE = { en: 'English', 'pt-BR': 'Brazilian Portuguese' } as const;
+
+/** Requests in flight, by exchange id (not state: they cannot be saved). */
+const inFlight = new Map<string, AbortController>();
+
+/**
+ * Set when the page starts unloading: the browser then aborts the requests in
+ * flight, and those failures must not be saved as errors (the exchange stays
+ * pending and is restored as stopped).
+ */
+let unloading = false;
+addEventListener('beforeunload', () => (unloading = true));
 
 export function threadKey(baseFen: string, path: Path): string {
   return `${baseFen}|${path.join(' ')}`;
@@ -54,67 +79,136 @@ export function currentThreadKey(): string {
   return threadKey(root.fen, path);
 }
 
-export const useCoach = create<CoachState>((set, get) => ({
-  threads: {},
-  ask(question) {
-    const { root, path } = useAnalysis.getState();
-    const key = threadKey(root.fen, path);
-    const existing = get().threads[key];
-    if (existing?.exchanges.some((e) => e.status === 'pending')) return;
+type Saved = Pick<CoachState, 'threads'>;
 
-    const nodes = tree.nodeList(root, path);
-    const node = nodes[nodes.length - 1];
-    const before = nodes[nodes.length - 2];
-    const history = existing?.sessionId ? undefined : carryHistory(get().threads, root, path);
-    const request: CoachRequest = {
-      baseFen: root.fen,
-      line: lineLabel(nodes),
-      lastMove: before && { label: moveLabel(node), san: node.san!, uci: node.uci!, fenBefore: before.fen },
-      fen: node.fen,
-      question: question?.trim() || undefined,
-      language: LANGUAGE[useLocale.getState().locale],
-      sessionId: existing?.sessionId,
-      history,
-    };
+export const useCoach = create<CoachState>()(
+  persist(
+    (set, get) => {
+      /** Updates one exchange (and optionally its thread); a no-op if the thread was reset meanwhile. */
+      const patch = (key: string, id: string, f: (e: CoachExchange) => CoachExchange, thread?: Partial<CoachThread>) => {
+        const t = get().threads[key];
+        if (!t) return;
+        set({ threads: { ...get().threads, [key]: { ...t, ...thread, exchanges: t.exchanges.map((e) => (e.id === id ? f(e) : e)) } } });
+      };
 
-    const exchange: CoachExchange = { id: crypto.randomUUID(), question: request.question, status: 'pending', startedAt: Date.now() };
-    const thread: CoachThread = existing ?? { baseFen: root.fen, path: [...path], carried: history?.length, exchanges: [] };
-    set({ threads: { ...get().threads, [key]: { ...thread, exchanges: [...thread.exchanges, exchange] } } });
+      return {
+        threads: {},
+        ask(question) {
+          const { root, path } = useAnalysis.getState();
+          const key = threadKey(root.fen, path);
+          const existing = get().threads[key];
+          if (existing?.exchanges.some((e) => e.status === 'pending')) return;
 
-    void post(request).then((res) => {
-      const t = get().threads[key];
-      if (!t) return; // reset while answering
-      const done: CoachExchange = res.ok
-        ? { ...exchange, status: 'done', answer: res.answer, costUsd: res.costUsd, durationMs: res.durationMs }
-        : { ...exchange, status: 'error', error: res.error };
-      // A failed first call leaves no usable session: the next question starts a new one.
-      const sessionId = res.ok ? res.sessionId : t.sessionId;
-      set({
-        threads: {
-          ...get().threads,
-          [key]: { ...t, sessionId, exchanges: t.exchanges.map((e) => (e.id === exchange.id ? done : e)) },
+          const nodes = tree.nodeList(root, path);
+          const node = nodes[nodes.length - 1];
+          const before = nodes[nodes.length - 2];
+          const history = existing?.sessionId ? undefined : carryHistory(get().threads, root, path);
+          const request: CoachRequest = {
+            baseFen: root.fen,
+            line: lineLabel(nodes),
+            lastMove: before && { label: moveLabel(node), san: node.san!, uci: node.uci!, fenBefore: before.fen },
+            fen: node.fen,
+            question: question?.trim() || undefined,
+            language: LANGUAGE[useLocale.getState().locale],
+            sessionId: existing?.sessionId,
+            history,
+          };
+
+          const id = crypto.randomUUID();
+          const exchange: CoachExchange = { id, question: request.question, status: 'pending', startedAt: Date.now() };
+          const thread: CoachThread = existing ?? { baseFen: root.fen, path: [...path], carried: history?.length, exchanges: [] };
+          set({ threads: { ...get().threads, [key]: { ...thread, exchanges: [...thread.exchanges, exchange] } } });
+
+          const controller = new AbortController();
+          inFlight.set(id, controller);
+          let finished = false;
+          const onEvent = (ev: CoachEvent) => {
+            switch (ev.type) {
+              case 'thinking':
+                return patch(key, id, (e) => ({ ...e, activity: { kind: 'thinking' } }));
+              case 'tool':
+                // Text written before a tool call is a preamble, not the answer.
+                return patch(key, id, (e) => ({ ...e, draft: undefined, activity: { kind: 'tool', name: ev.name }, tools: (e.tools ?? 0) + 1 }));
+              case 'text':
+                return patch(key, id, (e) => ({ ...e, draft: (e.draft ?? '') + ev.delta, activity: { kind: 'writing' } }));
+              case 'done':
+                finished = true;
+                return patch(
+                  key,
+                  id,
+                  (e) => ({ ...e, status: 'done', answer: ev.answer, draft: undefined, activity: undefined, costUsd: ev.costUsd, durationMs: ev.durationMs }),
+                  { sessionId: ev.sessionId },
+                );
+              case 'error':
+                // A failed first call leaves no usable session: the next question starts a new one.
+                finished = true;
+                return patch(key, id, (e) => ({ ...e, status: 'error', error: ev.error, draft: undefined, activity: undefined }));
+            }
+          };
+          void stream(request, controller.signal, onEvent)
+            .catch((err: Error) => {
+              if (!controller.signal.aborted && !unloading) onEvent({ type: 'error', error: err.message });
+            })
+            .finally(() => {
+              inFlight.delete(id);
+              if (unloading) return;
+              if (controller.signal.aborted) patch(key, id, (e) => ({ ...e, status: 'stopped', draft: undefined, activity: undefined }));
+              else if (!finished) onEvent({ type: 'error', error: 'The connection closed before the answer.' });
+            });
         },
-      });
-    });
-  },
-  reset() {
-    const { [currentThreadKey()]: _, ...rest } = get().threads;
-    set({ threads: rest });
-  },
-}));
+        stop() {
+          const t = get().threads[currentThreadKey()];
+          for (const e of t?.exchanges ?? []) if (e.status === 'pending') inFlight.get(e.id)?.abort();
+        },
+        reset() {
+          get().stop();
+          const { [currentThreadKey()]: _, ...rest } = get().threads;
+          set({ threads: rest });
+        },
+      };
+    },
+    persistOptions<CoachState, Saved>('coach', {
+      partialize: ({ threads }) => ({ threads }),
+      // An answer in progress at reload is lost (the server stops when the page goes away).
+      merge: (saved, current) => {
+        const threads = (saved as Saved | undefined)?.threads ?? {};
+        for (const t of Object.values(threads)) {
+          t.exchanges = t.exchanges.map((e) => (e.status === 'pending' ? { ...e, status: 'stopped', draft: undefined, activity: undefined } : e));
+        }
+        return { ...current, threads };
+      },
+    }),
+  ),
+);
 
-async function post(request: CoachRequest): Promise<CoachResponse> {
-  try {
-    const r = await fetch('/api/coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) });
+/** POSTs the request and calls `onEvent` for each NDJSON line of the answer. */
+async function stream(request: CoachRequest, signal: AbortSignal, onEvent: (ev: CoachEvent) => void): Promise<void> {
+  const r = await fetch('/api/coach', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+    signal,
+  });
+  if (!r.body || !r.headers.get('Content-Type')?.includes('ndjson')) {
     const text = await r.text();
-    try {
-      return JSON.parse(text) as CoachResponse;
-    } catch {
-      return { ok: false, error: `HTTP ${r.status}: ${text.slice(0, 300)}` };
-    }
-  } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    throw new Error(`HTTP ${r.status}: ${text.slice(0, 300)}`);
   }
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  const emit = (line: string) => {
+    if (line.trim()) onEvent(JSON.parse(line) as CoachEvent);
+  };
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let i;
+    while ((i = buffer.indexOf('\n')) >= 0) {
+      emit(buffer.slice(0, i));
+      buffer = buffer.slice(i + 1);
+    }
+  }
+  emit(buffer);
 }
 
 /**

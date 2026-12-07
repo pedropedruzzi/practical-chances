@@ -1,6 +1,7 @@
 /**
  * AI coach endpoint for the dev server: POST /api/coach runs `claude -p` with the
- * chess analysis MCP and returns the model's final answer (never the tool calls).
+ * chess analysis MCP and streams its progress (tool names, text as it is written)
+ * and final answer as NDJSON, never the tool calls' contents.
  * Local proof of concept: it exists only under `vite dev`. See docs/coach.md.
  */
 import { spawn } from 'node:child_process';
@@ -10,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import type { CoachRequest, CoachResponse } from '../src/lib/coach-protocol.ts';
+import type { CoachEvent, CoachRequest } from '../src/lib/coach-protocol.ts';
 
 interface Options {
   /** Repository root: `.coach/` is created there. */
@@ -45,7 +46,7 @@ export function coachPlugin({ repoRoot }: Options): Plugin {
       fs.mkdirSync(logDir, { recursive: true });
       mcpConfig = env.COACH_MCP_CONFIG || writeMcpConfig(workDir, repoRoot);
       server.middlewares.use('/api/coach', (req, res) => {
-        if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'POST only' });
+        if (req.method !== 'POST') return fail(res, 405, 'POST only');
         void handle(req, res);
       });
     },
@@ -57,27 +58,36 @@ export function coachPlugin({ repoRoot }: Options): Plugin {
       body = JSON.parse(await readBody(req)) as CoachRequest;
       if (!body.fen || !body.baseFen || !body.language) throw new Error('fen, baseFen and language are required');
     } catch (e) {
-      return send(res, 400, { ok: false, error: `Bad request: ${(e as Error).message}` });
+      return fail(res, 400, `Bad request: ${(e as Error).message}`);
     }
     const resume = body.sessionId;
     const sessionId = resume ?? randomUUID();
-    if (busy.has(sessionId)) return send(res, 409, { ok: false, error: 'This conversation is still answering.', sessionId });
+    if (busy.has(sessionId)) return fail(res, 409, 'This conversation is still answering.', sessionId);
     busy.add(sessionId);
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.flushHeaders();
+    const emit = (ev: CoachEvent) => {
+      if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(ev) + '\n');
+    };
     try {
       const prompt = buildPrompt(body, !resume);
-      const result = MOCK ? await mock(prompt, sessionId) : await runClaude(prompt, sessionId, Boolean(resume));
-      send(res, 200, result);
+      await (MOCK ? mock(prompt, sessionId, emit, res) : runClaude(prompt, sessionId, Boolean(resume), emit, res));
     } catch (e) {
-      send(res, 500, { ok: false, error: (e as Error).message, sessionId });
+      emit({ type: 'error', error: (e as Error).message, sessionId });
     } finally {
       busy.delete(sessionId);
+      res.end();
     }
   }
 
-  function runClaude(prompt: string, sessionId: string, resume: boolean): Promise<CoachResponse> {
+  function runClaude(prompt: string, sessionId: string, resume: boolean, emit: (ev: CoachEvent) => void, res: ServerResponse): Promise<void> {
     const args = [
       '-p',
-      '--output-format', 'json',
+      '--output-format', 'stream-json',
+      '--verbose', // required by stream-json with -p
+      '--include-partial-messages', // text deltas as they are written
       '--system-prompt', systemPrompt,
       '--mcp-config', mcpConfig,
       '--strict-mcp-config',
@@ -98,10 +108,50 @@ export function coachPlugin({ repoRoot }: Options): Plugin {
         env: { ...process.env, CLAUDE_CONFIG_DIR, CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
         stdio: ['pipe', 'pipe', 'pipe'],
       });
-      let stdout = '';
+      const transcript: string[] = []; // every line but the partial-message deltas, for the log
       let stderr = '';
-      const timer = setTimeout(() => child.kill('SIGTERM'), TIMEOUT_MS);
-      child.stdout.on('data', (d: Buffer) => (stdout += d));
+      let pending = '';
+      let result: ClaudeResult | undefined;
+      let stopped: 'timeout' | 'client' | undefined;
+      const stop = (why: 'timeout' | 'client') => {
+        if (child.exitCode !== null || stopped) return;
+        stopped = why;
+        child.kill('SIGTERM');
+      };
+      const timer = setTimeout(() => stop('timeout'), TIMEOUT_MS);
+      // The client went away (Stop button, reload): nobody will read the answer.
+      res.on('close', () => {
+        if (!res.writableFinished) stop('client');
+      });
+
+      const onLine = (line: string) => {
+        let m: StreamLine;
+        try {
+          m = JSON.parse(line) as StreamLine;
+        } catch {
+          return;
+        }
+        if (m.type !== 'stream_event') transcript.push(line);
+        if (m.type === 'result') result = m as ClaudeResult;
+        if (m.type !== 'stream_event' || !m.event) return;
+        const e = m.event;
+        if (e.type === 'content_block_start' && e.content_block?.type === 'tool_use') {
+          emit({ type: 'tool', name: (e.content_block.name ?? '').replace(/^mcp__chess__/, '') });
+        } else if (e.type === 'content_block_start' && e.content_block?.type === 'thinking') {
+          emit({ type: 'thinking' });
+        } else if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta' && e.delta.text) {
+          emit({ type: 'text', delta: e.delta.text });
+        }
+      };
+      child.stdout.on('data', (d: Buffer) => {
+        pending += d;
+        let i;
+        while ((i = pending.indexOf('\n')) >= 0) {
+          const line = pending.slice(0, i).trim();
+          pending = pending.slice(i + 1);
+          if (line) onLine(line);
+        }
+      });
       child.stderr.on('data', (d: Buffer) => (stderr += d));
       child.on('error', (e) => {
         clearTimeout(timer);
@@ -109,18 +159,25 @@ export function coachPlugin({ repoRoot }: Options): Plugin {
       });
       child.on('close', (code, signal) => {
         clearTimeout(timer);
-        writeLog(sessionId, { resume, args: args.filter((a) => a !== systemPrompt), prompt, code, signal, ms: Date.now() - started, stdout, stderr });
-        if (signal) return resolve({ ok: false, error: `Timed out after ${TIMEOUT_MS / 1000} s.`, sessionId });
-        let out: ClaudeResult;
-        try {
-          out = JSON.parse(stdout) as ClaudeResult;
-        } catch {
-          return resolve({ ok: false, error: `claude exited with ${code}: ${tail(stderr || stdout)}`, sessionId });
+        if (pending.trim()) onLine(pending.trim());
+        writeLog(sessionId, { resume, args: args.filter((a) => a !== systemPrompt), prompt, code, signal, stopped, ms: Date.now() - started, stderr, transcript });
+        if (stopped === 'timeout') emit({ type: 'error', error: `Timed out after ${TIMEOUT_MS / 1000} s.`, sessionId });
+        else if (stopped === 'client') {
+          // Nobody is listening.
+        } else if (!result) emit({ type: 'error', error: `claude exited with ${code}: ${tail(stderr || transcript.join('\n'))}`, sessionId });
+        else if (result.is_error || result.subtype !== 'success') {
+          emit({ type: 'error', error: result.result || result.subtype || `claude exited with ${code}`, sessionId: result.session_id ?? sessionId });
+        } else {
+          emit({
+            type: 'done',
+            answer: result.result ?? '',
+            sessionId: result.session_id ?? sessionId,
+            costUsd: result.total_cost_usd,
+            durationMs: result.duration_ms,
+            turns: result.num_turns,
+          });
         }
-        if (out.is_error || out.subtype !== 'success') {
-          return resolve({ ok: false, error: out.result || out.subtype || `claude exited with ${code}`, sessionId: out.session_id ?? sessionId });
-        }
-        resolve({ ok: true, answer: out.result ?? '', sessionId: out.session_id ?? sessionId, costUsd: out.total_cost_usd, durationMs: out.duration_ms, turns: out.num_turns });
+        resolve();
       });
       child.stdin.end(prompt);
     });
@@ -132,7 +189,17 @@ export function coachPlugin({ repoRoot }: Options): Plugin {
   }
 }
 
-/** Fields of `claude -p --output-format json` that we read. */
+/** The parts of a `claude -p --output-format stream-json` line that we read. */
+interface StreamLine {
+  type: string;
+  event?: {
+    type: string;
+    content_block?: { type: string; name?: string };
+    delta?: { type: string; text?: string };
+  };
+}
+
+/** Fields of the final `result` line that we read. */
 interface ClaudeResult {
   subtype?: string;
   is_error?: boolean;
@@ -179,9 +246,20 @@ function writeMcpConfig(workDir: string, repoRoot: string): string {
   return file;
 }
 
-async function mock(prompt: string, sessionId: string): Promise<CoachResponse> {
-  await new Promise((r) => setTimeout(r, 1500));
-  return { ok: true, answer: `**Mock** (COACH_MOCK=1). Prompt sent:\n\n\`\`\`\n${prompt}\n\`\`\``, sessionId, costUsd: 0, durationMs: 1500, turns: 1 };
+async function mock(prompt: string, sessionId: string, emit: (ev: CoachEvent) => void, res: ServerResponse): Promise<void> {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const answer = `**Mock** (COACH_MOCK=1). Prompt sent:\n\n\`\`\`\n${prompt}\n\`\`\``;
+  emit({ type: 'thinking' });
+  await wait(600);
+  emit({ type: 'tool', name: 'analyze' });
+  await wait(800);
+  emit({ type: 'tool', name: 'board' });
+  await wait(600);
+  for (let i = 0; i < answer.length && !res.destroyed; i += 40) {
+    emit({ type: 'text', delta: answer.slice(i, i + 40) });
+    await wait(30);
+  }
+  emit({ type: 'done', answer, sessionId, costUsd: 0, durationMs: 2500, turns: 1 });
 }
 
 function readBody(req: IncomingMessage): Promise<string> {
@@ -193,10 +271,11 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
-function send(res: ServerResponse, status: number, body: CoachResponse) {
+/** An error before streaming starts: the status code and a single error event. */
+function fail(res: ServerResponse, status: number, error: string, sessionId?: string) {
   res.statusCode = status;
-  res.setHeader('Content-Type', 'application/json');
-  res.end(JSON.stringify(body));
+  res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+  res.end(JSON.stringify({ type: 'error', error, sessionId } satisfies CoachEvent) + '\n');
 }
 
 function tail(s: string, n = 600): string {
