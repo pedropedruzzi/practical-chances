@@ -96,8 +96,8 @@ export const ptBR: Messages = {
     stopBudget: 'limite de tempo',
     recompute: 'recalcular',
     depth: (d) => `profundidade ${d}`,
-    rootCoverageOpen: 'cobertura da raiz aberta',
-    rootCoverageOpenTitle: 'A última linha da raiz ainda estava dentro de max_cost: pode haver mais candidatos',
+    rootCoverageOpen: 'pode haver mais candidatos',
+    rootCoverageOpenTitle: 'A última linha da raiz (MultiPV) ainda estava dentro de max_cost: lances além do MultiPV não foram considerados',
     naturalTrap: (san, p) => `Armadilha natural: o melhor lance, ${san}, já faz o humano errar ${p} das vezes.`,
     found: (san) => `Armadilha encontrada: ${san}`,
     foundDetail: (cost, gain, elo, p) =>

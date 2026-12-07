@@ -90,8 +90,8 @@ export const en = {
     stopBudget: 'time budget',
     recompute: 'recompute',
     depth: (d: N) => `depth ${d}`,
-    rootCoverageOpen: 'root coverage open',
-    rootCoverageOpenTitle: 'The last root line was still within max_cost: more candidates may exist',
+    rootCoverageOpen: 'more candidates may exist',
+    rootCoverageOpenTitle: 'The last root line (MultiPV) was still within max_cost: moves beyond MultiPV were not considered',
     naturalTrap: (san: string, p: string) => `Natural trap: the best move ${san} already makes the human go wrong ${p} of the time.`,
     found: (san: string) => `Trap found: ${san}`,
     foundDetail: (cost: string, gain: string, elo: N, p: string) =>
