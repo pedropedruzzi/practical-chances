@@ -1,0 +1,1 @@
+A novel chess engine that pairs Stockfish's objective evaluation with Maia-3's model of human play to explore practical chances: objectively sound lines that are hard for humans to navigate. Analyze positions through a human lens, find low-risk traps, play a bot that sets them, and benchmark it all. Runs fully in the browser.
