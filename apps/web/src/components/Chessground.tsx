@@ -18,7 +18,16 @@ export function Chessground({ config, onApi }: { config: Config; onApi?: (api: A
     onApi?.(api.current);
     const ro = new ResizeObserver(() => api.current?.redrawAll());
     ro.observe(el.current);
+    // Chessground also caches where the board is, and only forgets it on scroll and window
+    // resize. A banner appearing above the board moves it without either, and clicks land on
+    // the wrong squares; so measure again at every press, before Chessground handles it.
+    const target = el.current;
+    const remeasure = () => api.current?.state.dom.bounds.clear();
+    target.addEventListener('mousedown', remeasure, { capture: true });
+    target.addEventListener('touchstart', remeasure, { capture: true, passive: true });
     return () => {
+      target.removeEventListener('mousedown', remeasure, { capture: true });
+      target.removeEventListener('touchstart', remeasure, { capture: true });
       ro.disconnect();
       api.current?.destroy();
       api.current = undefined;
