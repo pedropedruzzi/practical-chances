@@ -26,7 +26,7 @@ export function CoachPanel() {
       <div className="flex flex-wrap items-center gap-2">
         {pending ? (
           <Button size="sm" variant="outline" onClick={stop}>
-            <Square /> {t.coach.stop}
+            <Square className="size-2.5 fill-current" /> {t.coach.stop}
           </Button>
         ) : (
           <Button size="sm" onClick={() => ask()}>

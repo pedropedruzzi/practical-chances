@@ -35,7 +35,8 @@ const DEFAULT_QUESTION_AT_BASE =
 export function coachPlugin({ repoRoot }: Options): Plugin {
   const workDir = path.join(repoRoot, '.coach');
   const logDir = path.join(workDir, 'logs');
-  const systemPrompt = fs.readFileSync(path.join(import.meta.dirname, 'system-prompt.md'), 'utf8');
+  // Read on every call, so editing the prompt needs no server restart.
+  const promptFile = path.join(import.meta.dirname, 'system-prompt.md');
   const busy = new Set<string>();
   let mcpConfig = '';
 
@@ -85,6 +86,7 @@ export function coachPlugin({ repoRoot }: Options): Plugin {
   }
 
   function runClaude(prompt: string, sessionId: string, resume: boolean, emit: (ev: CoachEvent) => void, res: ServerResponse): Promise<void> {
+    const systemPrompt = fs.readFileSync(promptFile, 'utf8');
     const args = [
       '-p',
       '--output-format', 'stream-json',
