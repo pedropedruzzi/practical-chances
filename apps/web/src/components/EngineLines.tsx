@@ -40,6 +40,8 @@ export function EvalBar() {
   );
 }
 
+const MAX_LINES = 5;
+
 export function EngineLines() {
   const live = useEngine((s) => s.live);
   const sf = useEngine((s) => s.stockfish);
@@ -57,7 +59,7 @@ export function EngineLines() {
 
   return (
     <div className="rounded-md border bg-card text-sm">
-      <div className="flex items-center gap-2 border-b px-3 py-1.5 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-1.5 text-xs text-muted-foreground">
         <span className="font-medium text-foreground">Stockfish</span>
         {sf.state === 'ready' && live?.fen === node.fen && <span>{t.engine.depth(live.depth || '…')}</span>}
         {live?.source === 'traps' && live.fen === node.fen && <span className="text-trap">{t.engine.trapSearch}</span>}
@@ -76,15 +78,23 @@ export function EngineLines() {
           )}
           <span className="mx-1 h-3 border-l" />
           <span>{t.engine.lines}</span>
-          {[1, 2, 3, 4, 5].map((n) => (
-            <button
-              key={n}
-              onClick={() => update({ multipv: n })}
-              className={cn('rounded px-1.5 hover:bg-accent', n === multipv && 'bg-accent text-foreground')}
-            >
-              {n}
-            </button>
-          ))}
+          <button
+            onClick={() => update({ multipv: multipv - 1 })}
+            disabled={multipv <= 1}
+            className="rounded px-1.5 hover:bg-accent disabled:opacity-40"
+            title={t.engine.fewerLines}
+          >
+            −
+          </button>
+          <span className="w-3 text-center text-foreground tabular-nums">{multipv}</span>
+          <button
+            onClick={() => update({ multipv: multipv + 1 })}
+            disabled={multipv >= MAX_LINES}
+            className="rounded px-1.5 hover:bg-accent disabled:opacity-40"
+            title={t.engine.moreLines}
+          >
+            +
+          </button>
         </div>
       </div>
       <div className="min-h-[4.5rem] divide-y">

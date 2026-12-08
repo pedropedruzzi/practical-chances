@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, FlipVertical2, PencilRuler, Settings, Activity, FileInput } from 'lucide-react';
+import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, FlipVertical2, PencilRuler, Settings, Activity, FileInput, Menu } from 'lucide-react';
 import { AnalysisBoard } from '@/components/AnalysisBoard.tsx';
 import { EngineLines, EvalBar } from '@/components/EngineLines.tsx';
 import { MoveTree } from '@/components/MoveTree.tsx';
@@ -23,6 +23,7 @@ type DialogName = 'import' | 'editor' | 'settings' | 'dev' | null;
 
 export function App() {
   const [dialog, setDialog] = useState<DialogName>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const nav = useAnalysis();
   const ui = useUi();
   const t = useT();
@@ -64,23 +65,33 @@ export function App() {
   return (
     <div className="mx-auto flex min-h-full max-w-[1400px] flex-col gap-3 p-3">
       <header className="flex items-center gap-2">
-        <h1 className="text-lg font-semibold tracking-tight">
+        <h1 className="truncate text-lg font-semibold tracking-tight">
           Practical Chances <span className="text-muted-foreground">Lab</span>
         </h1>
-        <div className="ml-auto flex items-center gap-1">
+        {/* Wide screens: the actions in the header. Narrow screens: behind a menu button. */}
+        <div className="ml-auto hidden items-center gap-1 md:flex">
           <LanguageSelect />
-          <Button size="sm" variant="ghost" onClick={() => setDialog('import')} title={t.app.importExportTitle}>
-            <FileInput /> FEN / PGN
+          <HeaderActions open={setDialog} />
+        </div>
+        <div className="relative ml-auto md:hidden">
+          <Button size="icon" variant="ghost" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} title={t.app.menu}>
+            <Menu />
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setDialog('editor')} title={t.app.editorTitle}>
-            <PencilRuler /> {t.app.editor}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setDialog('dev')} title={t.app.metricsTitle}>
-            <Activity /> {t.app.metrics}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setDialog('settings')} title={t.app.settings}>
-            <Settings />
-          </Button>
+          {menuOpen && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+              <div className="absolute right-0 z-50 mt-1 flex w-56 flex-col gap-1 rounded-md border bg-popover p-1 shadow-lg [&>button]:justify-start">
+                <LanguageSelect />
+                <HeaderActions
+                  open={(d) => {
+                    setMenuOpen(false);
+                    setDialog(d);
+                  }}
+                  labels
+                />
+              </div>
+            </>
+          )}
         </div>
       </header>
       <DownloadBanner />
@@ -145,5 +156,26 @@ export function App() {
       <SettingsDialog open={dialog === 'settings'} onOpenChange={(v) => setDialog(v ? 'settings' : null)} />
       <DevPanel open={dialog === 'dev'} onOpenChange={(v) => setDialog(v ? 'dev' : null)} />
     </div>
+  );
+}
+
+/** The header's dialog buttons; `labels` also names the settings button (in the narrow-screen menu). */
+function HeaderActions({ open, labels = false }: { open: (d: Exclude<DialogName, null>) => void; labels?: boolean }) {
+  const t = useT();
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => open('import')} title={t.app.importExportTitle}>
+        <FileInput /> FEN / PGN
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => open('editor')} title={t.app.editorTitle}>
+        <PencilRuler /> {t.app.editor}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => open('dev')} title={t.app.metricsTitle}>
+        <Activity /> {t.app.metrics}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => open('settings')} title={t.app.settings}>
+        <Settings /> {labels && t.app.settings}
+      </Button>
+    </>
   );
 }

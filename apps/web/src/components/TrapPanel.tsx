@@ -65,7 +65,8 @@ export function TrapPanel() {
             <Metric label="E_hum" value={score3(detail.humanScore)} title={t.traps.metric.humanScoreTitle} />
             <Metric label="E_obj" value={score3(detail.objectiveScore)} title={t.traps.metric.objectiveScoreTitle} />
           </div>
-          <table className="w-full text-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
             <thead className="text-muted-foreground">
               <tr className="text-left">
                 <th className="px-3 py-1 font-normal">{t.traps.replies.humanReply}</th>
@@ -112,7 +113,8 @@ export function TrapPanel() {
                 </td>
               </tr>
             </tbody>
-          </table>
+            </table>
+          </div>
         </div>
       )}
 
@@ -121,7 +123,8 @@ export function TrapPanel() {
           <div className="border-b px-3 py-1.5 text-xs text-muted-foreground">
             {t.traps.candidates.title(settings.params.root_multipv)}
           </div>
-          <table className="w-full text-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
             <thead className="text-muted-foreground">
               <tr className="text-right">
                 <th className="px-3 py-1 text-left font-normal">{t.traps.candidates.move}</th>
@@ -160,7 +163,8 @@ export function TrapPanel() {
                 </tr>
               ))}
             </tbody>
-          </table>
+            </table>
+          </div>
         </div>
       )}
 
