@@ -28,9 +28,8 @@ const TIMEOUT_MS = Number(env.COACH_TIMEOUT_S || 300) * 1000;
 const MOCK = env.COACH_MOCK === '1';
 
 const DEFAULT_QUESTION =
-  'Judge the last move played (was it good? if not, what was better and why?) and explain the position for the side to move now: the main ideas, plans and candidate moves.';
-const DEFAULT_QUESTION_AT_BASE =
-  'Explain this position for the side to move: the main ideas, plans and candidate moves.';
+  'Judge the last move played, above all for what it does to the plans and the structure (if it was a tactical mistake, say so briefly), and explain the plans of both sides from here.';
+const DEFAULT_QUESTION_AT_BASE = 'Explain the plans of both sides in this position: structure, key squares, pawn breaks and piece placement.';
 
 export function coachPlugin({ repoRoot }: Options): Plugin {
   const workDir = path.join(repoRoot, '.coach');
