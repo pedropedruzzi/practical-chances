@@ -29,7 +29,7 @@ Para julgar o último lance, o modelo precisa da posição **antes** dele, não 
 
 ## Nome da abertura
 
-O servidor nomeia a abertura da linha com a base de nomes do Lichess (`apps/web/coach/openings/*.tsv`, [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), CC0): a posição nomeada mais profunda que a linha alcança, comparando posições (tabuleiro, vez e roque), o que acerta transposições. Entra no bloco `<position>` como `Opening: C77 Ruy Lopez: Morphy Defense, Anderssen Variation (1. e4 e5 … 5. d3)`, sem custar consulta ao MCP. O system prompt pede que o modelo use o que sabe dos planos típicos dessa variante como ponto de partida e confira contra a estrutura atual do tabuleiro.
+O MCP nomeia a abertura (`position.opening` em `analyze` e `board`, com a base de nomes do Lichess): a posição nomeada mais profunda que a linha alcança a partir da base, comparando posições, o que acerta transposições. Para isso o modelo precisa passar a base e os lances, não só a FEN: o bloco `<position>` traz os lances também como lista pronta para o parâmetro `moves`, e o primeiro passo obrigatório (o `board` antes e depois do lance) já é feito assim. O system prompt pede que o modelo use o que sabe dos planos típicos dessa variante como ponto de partida e confira contra a estrutura atual do tabuleiro.
 
 ## Sessões e continuidade
 
