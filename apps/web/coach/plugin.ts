@@ -67,7 +67,9 @@ export function coachPlugin({ repoRoot }: Options): Plugin {
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache');
+    res.on('error', (e) => serverLog(`${sessionId.slice(0, 8)} response: ${e.message}`));
     res.flushHeaders();
+    serverLog(`${sessionId.slice(0, 8)} start (${resume ? 'resume' : 'new session'}${body.question ? ', question' : ''}) ${body.fen}`);
     const emit = (ev: CoachEvent) => {
       if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(ev) + '\n');
     };
@@ -153,6 +155,10 @@ export function coachPlugin({ repoRoot }: Options): Plugin {
         }
       });
       child.stderr.on('data', (d: Buffer) => (stderr += d));
+      // If claude exits before reading the whole prompt, writing it fails with EPIPE.
+      // Unhandled, that error event takes the whole dev server down; the exit code and
+      // stderr already report what went wrong, in the close handler.
+      child.stdin.on('error', (e) => serverLog(`${sessionId.slice(0, 8)} stdin: ${e.message}`));
       child.on('error', (e) => {
         clearTimeout(timer);
         reject(new Error(`Could not start ${CLAUDE_BIN}: ${e.message}`));
@@ -160,6 +166,7 @@ export function coachPlugin({ repoRoot }: Options): Plugin {
       child.on('close', (code, signal) => {
         clearTimeout(timer);
         if (pending.trim()) onLine(pending.trim());
+        serverLog(`${sessionId.slice(0, 8)} end: code=${code} signal=${signal} stopped=${stopped ?? '-'} result=${result?.subtype ?? '-'} ${Date.now() - started} ms`);
         writeLog(sessionId, { resume, args: args.filter((a) => a !== systemPrompt), prompt, code, signal, stopped, ms: Date.now() - started, stderr, transcript });
         if (stopped === 'timeout') emit({ type: 'error', error: `Timed out after ${TIMEOUT_MS / 1000} s.`, sessionId });
         else if (stopped === 'client') {
@@ -181,6 +188,11 @@ export function coachPlugin({ repoRoot }: Options): Plugin {
       });
       child.stdin.end(prompt);
     });
+  }
+
+  /** One line per event in .coach/logs/server.log: a request that never ends still leaves a trace. */
+  function serverLog(line: string) {
+    fs.appendFile(path.join(logDir, 'server.log'), `${new Date().toISOString()} ${line}\n`, () => {});
   }
 
   function writeLog(sessionId: string, data: object) {

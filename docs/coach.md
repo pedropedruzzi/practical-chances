@@ -93,7 +93,7 @@ Variáveis de ambiente lidas pelo dev server (todas opcionais):
 | `COACH_CLAUDE_CONFIG_DIR` | `~/.claude-pessoal` | `CLAUDE_CONFIG_DIR` do processo, ou seja, a conta usada. O padrão equivale ao alias `claude-pessoal`, que não pode ser chamado diretamente porque é um alias do shell. |
 | `COACH_MOCK` | — | `1` devolve o prompt montado em vez de chamar o `claude` (para mexer na UI sem custo). |
 
-`.coach/` (no `.gitignore`) é o diretório de trabalho dos processos `claude`: guarda o `mcp.json` gerado e um log JSON por chamada em `.coach/logs/` (argumentos, prompt, stderr, motivo de parada e a transcrição do stream sem os deltas parciais, ou seja, com as chamadas e os resultados das ferramentas). As sessões em si o Claude guarda no diretório de projetos dele, sob o caminho de `.coach/`; os logs completos com as chamadas de ferramenta ficam lá.
+`.coach/` (no `.gitignore`) é o diretório de trabalho dos processos `claude`: guarda o `mcp.json` gerado e `.coach/logs/server.log` (uma linha no início e no fim de cada chamada, e erros de pipe, para que uma chamada que nunca termina também deixe rastro) e um log JSON por chamada em `.coach/logs/` (argumentos, prompt, stderr, motivo de parada e a transcrição do stream sem os deltas parciais, ou seja, com as chamadas e os resultados das ferramentas). As sessões em si o Claude guarda no diretório de projetos dele, sob o caminho de `.coach/`; os logs completos com as chamadas de ferramenta ficam lá.
 
 ## Próximos passos possíveis
 
