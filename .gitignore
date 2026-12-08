@@ -9,3 +9,5 @@ apps/web/public/ort/
 .cache/
 # AI coach working directory (claude -p cwd, MCP config, logs).
 .coach/
+# Local tunnel credentials (ngrok basic auth).
+.tunnel/

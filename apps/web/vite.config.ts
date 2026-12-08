@@ -16,7 +16,11 @@ export default defineConfig({
   resolve: {
     alias: { '@': path.resolve(import.meta.dirname, 'src') },
   },
-  server: { headers: isolation },
+  server: {
+    headers: isolation,
+    // Reachable through an ngrok tunnel (which adds a password wall); Vite rejects unknown hosts otherwise.
+    allowedHosts: ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.app', '.ngrok.dev'],
+  },
   preview: { headers: isolation },
   worker: { format: 'es' },
   optimizeDeps: {
