@@ -12,6 +12,7 @@ import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import type { CoachEvent, CoachRequest } from '../src/lib/coach-protocol.ts';
+import { findOpening } from './openings.ts';
 
 interface Options {
   /** Repository root: `.coach/` is created there. */
@@ -36,6 +37,7 @@ export function coachPlugin({ repoRoot }: Options): Plugin {
   const logDir = path.join(workDir, 'logs');
   // Read on every call, so editing the prompt needs no server restart.
   const promptFile = path.join(import.meta.dirname, 'system-prompt.md');
+  const openingsDir = path.join(import.meta.dirname, 'openings');
   const busy = new Set<string>();
   let mcpConfig = '';
 
@@ -74,7 +76,7 @@ export function coachPlugin({ repoRoot }: Options): Plugin {
       if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(ev) + '\n');
     };
     try {
-      const prompt = buildPrompt(body, !resume);
+      const prompt = buildPrompt(body, !resume, openingsDir);
       await (MOCK ? mock(prompt, sessionId, emit, res) : runClaude(prompt, sessionId, Boolean(resume), emit, res));
     } catch (e) {
       emit({ type: 'error', error: (e as Error).message, sessionId });
@@ -223,7 +225,7 @@ interface ClaudeResult {
   num_turns?: number;
 }
 
-export function buildPrompt(req: CoachRequest, newSession: boolean): string {
+export function buildPrompt(req: CoachRequest, newSession: boolean, openingsDir: string): string {
   const parts: string[] = [];
   if (newSession) {
     if (req.history?.length) {
@@ -240,6 +242,8 @@ export function buildPrompt(req: CoachRequest, newSession: boolean): string {
     }
     const side = req.fen.split(' ')[1] === 'b' ? 'Black' : 'White';
     parts.push('<position>', `Base FEN: ${req.baseFen}`, `Moves from the base: ${req.line || '(none)'}`);
+    const opening = findOpening(openingsDir, req.baseFen, req.line);
+    if (opening) parts.push(`Opening: ${opening.eco} ${opening.name} (${opening.pgn})`);
     if (req.lastMove) {
       parts.push(`Last move played: ${req.lastMove.label} (UCI ${req.lastMove.uci})`, `FEN before the last move: ${req.lastMove.fenBefore}`);
     }
